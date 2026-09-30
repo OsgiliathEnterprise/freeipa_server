@@ -174,8 +174,8 @@ def test_resolved_head_conf_two_nameservers(host):
 
 def test_resolved_head_conf_bind_scoped(host):
     command = r"""set -o pipefail && \
-    grep '^DNS=' /etc/systemd/resolved.conf.d/head.conf | \
-    grep 'Domains=' | grep -c 'in-addr.arpa'"""
+    grep '^Domains=' /etc/systemd/resolved.conf.d/head.conf | \
+    grep -c 'in-addr.arpa'"""
     with host.sudo():
         cmd = host.run(command)
     assert '1' in cmd.stdout
