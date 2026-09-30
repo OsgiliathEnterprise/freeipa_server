@@ -7,6 +7,11 @@
     dest: '/etc/systemd/resolved.conf.d'
     mode: "0755"
 
+# IPA's SAN validation (ipalib/certtools _validate_san_ips) discovers the zone of each IP
+# SAN through the system resolver. A public upstream in the private-domain scope answers
+# NXDOMAIN for the zone SOA before local bind does, so zone discovery falls back to "." and
+# every IP SAN is reported unreachable. The drop-in below therefore scopes local bind to
+# the company domain + its reverse zone only; 8.8.8.8 stays an unscoped default fallback.
 - name: Post_Install | add internal domain dns
   ansible.builtin.template:
     src: systemd-resolved.conf.d/head.j2
@@ -16,7 +21,7 @@
     mode: "0644"
   become: true
   vars:
-    dns_master_ip_to_set: "{{ freeipa_server_exposed_ip }}"
+    idm_ip_to_set: "{{ freeipa_server_exposed_ip }}"
     domain: "{{ company_domain }}"
   register: freeipa_server_resolved_dns_template
 

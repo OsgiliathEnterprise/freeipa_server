@@ -7,3 +7,7 @@ idm_server_default_domain_prefix: 'idm'
 allow_dns_zone_overlap: False
 standalone_role: True
 firewalld_zone: 'internal'
+# Private network whose reverse zone must resolve via local bind instead of the public fallback.
+# Defaults to this host's /24; override per scenario for other subnets (octet-aligned prefixes).
+# The subnet should be aligned with nameserver_reverse_zone_prefix
+freeipa_server_idm_dns_cidr: "{{ freeipa_server_exposed_ip | ansible.utils.ipsubnet(24) }}"
