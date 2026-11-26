@@ -18,9 +18,14 @@
         nics:
           - "{{ freeipa_server_exposed_nic }}"
         enabled_services:
+          # - service: http
           - service: https
           # - service: freeipa-ldap
           - service: freeipa-ldaps
+          - service: dns
+          - service: freeipa-replication
+          - service: kerberos
+          - service: kpasswd
   tags:
     - dependency
 
