@@ -47,7 +47,8 @@
     ipaserver_auto_forwarders: True
     ipaadmin_password: "{{ company_realm_password }}"
     ipadm_password: "{{ company_ad_password }}"
-    ipaclient_no_ntp: "{{ True if (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
+    ipaserver_no_ntp: "{{ True if (freeipa_server_no_ntp | default(true) | bool) or (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
+    ipaclient_no_ntp: "{{ True if (freeipa_server_no_ntp | default(true) | bool) or (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
     ansible_become: True
 
 - name: Freeipa-server | restart ipa service

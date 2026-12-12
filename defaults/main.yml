@@ -6,6 +6,9 @@ company_ad_password: '123ADmPass'
 idm_server_default_domain_prefix: 'idm'
 allow_dns_zone_overlap: False
 standalone_role: True
+# Preserve host time sync (e.g. systemd-timesyncd) instead of rolling back to chronyd
+freeipa_server_no_ntp: false
+freeipa_server_manage_ntp: true
 firewalld_zone: 'internal'
 # Private network whose reverse zone must resolve via local bind instead of the public fallback.
 # Defaults to this host's /24; override per scenario for other subnets (octet-aligned prefixes).
