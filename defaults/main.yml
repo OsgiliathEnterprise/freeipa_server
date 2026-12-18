@@ -10,7 +10,25 @@ standalone_role: True
 freeipa_server_no_ntp: false
 freeipa_server_manage_ntp: true
 firewalld_zone: 'internal'
+# --- Private DNS scoping (openspec: scope-private-dns-to-idm) ---------------------------------
 # Private network whose reverse zone must resolve via local bind instead of the public fallback.
 # Defaults to this host's /24; override per scenario for other subnets (octet-aligned prefixes).
 # The subnet should be aligned with nameserver_reverse_zone_prefix
 freeipa_server_idm_dns_cidr: "{{ freeipa_server_exposed_ip | ansible.utils.ipsubnet(24) }}"
+# Public fallback resolver(s) contributed by /etc/systemd/resolved.conf.d/head.conf. The private
+# namespaces are never routed here — they are bound to this host's bind on the NM link (dns.yml).
+freeipa_server_dns_fallback:
+  - 8.8.8.8
+# Manage the per-link binding (ipv4.dns / route-only dns-search / ignore-auto-dns) on the
+# NetworkManager connection. Set false only when the link is managed elsewhere (e.g.
+# systemd-networkd); the fallback-only drop-in still converges.
+freeipa_server_dns_per_link: true
+# NetworkManager connection profile holding the binding. Empty = auto: the connection attached to
+# the exposed NIC. Override only for exotic setups (e.g. several profiles per device).
+freeipa_server_dns_connection: ''
+# Additional private zones bound to the local bind on top of company_domain + the reverse zone
+# derived from freeipa_server_idm_dns_cidr (bare zone names, "~" route-only scope is added).
+# Needed when other IPA-served private namespaces must beat the public fallback — e.g. the
+# Kubernetes service CIDR reverse zone, whose SOA/PTR lookups FreeIPA's cert validation performs
+# through the system resolver (set by tcharl.ansible_orchestration's role defaults).
+freeipa_server_dns_extra_domains: []

@@ -1,0 +1,139 @@
+---
+# Per-link DNS binding — single-responder contract (openspec: scope-private-dns-to-idm).
+#
+# systemd-resolved's global [Resolve] section cannot bind a domain to one server: every DNS=
+# server shares every Domains= entry, global servers are queried in parallel, and a public
+# resolver's NXDOMAIN for the company domain is a valid winning answer (no failover,
+# negative-cached). IPA's SAN validation (_validate_san_ips) then climbs the SOA walk to "." and
+# reports every IP SAN unreachable. The private namespace must therefore reach the local bind
+# ONLY, through the single mechanism that expresses per-server scoping: the NetworkManager link
+# (ipv4.dns + route-only "~" ipv4.dns-search entries, ignore-auto-dns so DHCP cannot inject
+# unscoped servers). head.conf keeps just the public fallback.
+#
+# Everything is fact-derived (bind IP, NIC, reverse zone, connection profile) so any topology
+# converges without extra configuration; each derivation is overridable via
+# freeipa_server_dns_connection / freeipa_server_idm_dns_cidr / freeipa_server_dns_fallback /
+# freeipa_server_dns_per_link / freeipa_server_dns_extra_domains.
+#
+# The IPA installer drops two own-DNS take-over artifacts that defeat this contract and must be
+# removed (they are not referenced by any supported IPA flow — every IPA client path queries via
+# the system resolver, which the link binding serves):
+#   * /etc/NetworkManager/conf.d/zzz-ipa.conf — its [global-dns] sections make NetworkManager
+#     stop pushing per-connection dns4/dns4_search to resolved: the link binding would stay
+#     inert and reverse namespaces outside the link's stale view would fall to the public
+#     fallback (observed: SOA/PTR lookups for the kubernetes service reverse zone failing
+#     "IP address in subjectAltName ... does not have PTR record").
+#   * /etc/systemd/resolved.conf.d/zzz-ipa.conf — Domains=~. + DNS=127.0.0.1 puts the loopback
+#     bind into the GLOBAL pool, where it competes unscoped with the fallback (see above).
+# Removing a loaded resolved drop-in only takes effect on a resolved restart (resolved caches
+# [Resolve] at startup), so both removals gate restarts of the respective daemon.
+
+- name: DNS | create resolved.conf.d directory
+  ansible.builtin.file:
+    state: directory
+    dest: '/etc/systemd/resolved.conf.d'
+    mode: "0755"
+  become: true
+
+- name: DNS | remove IPA installer NM own-DNS takeover (blocks per-connection DNS push)
+  ansible.builtin.file:
+    path: /etc/NetworkManager/conf.d/zzz-ipa.conf
+    state: absent
+  register: freeipa_server_nm_zzzipa
+  become: true
+
+- name: DNS | remove IPA installer resolved own-DNS takeover (unscoped loopback + Domains=~.)
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d/zzz-ipa.conf
+    state: absent
+  register: freeipa_server_resolved_zzzipa
+  become: true
+
+- name: DNS | render public-fallback-only resolved drop-in
+  ansible.builtin.template:
+    src: systemd-resolved.conf.d/head.j2
+    dest: /etc/systemd/resolved.conf.d/head.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: freeipa_server_resolved_dns_template
+
+- name: DNS | restart systemd-resolved when the drop-in changed
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  when:
+    - freeipa_server_resolved_dns_template.changed | default(false)
+      or freeipa_server_resolved_zzzipa.changed | default(false)
+  become: true
+
+- name: DNS | restart NetworkManager when the global-dns takeover was removed
+  ansible.builtin.systemd:
+    name: NetworkManager
+    state: restarted
+  when: freeipa_server_nm_zzzipa.changed | default(false)
+  become: true
+
+# Exception to the native-modules rule: community.general.nmcli has no query mode; discovering
+# the profile attached to a device requires nmcli itself. Read-only, so changed_when: false is
+# legitimate.
+- name: DNS | query the NetworkManager connection attached to the exposed NIC
+  ansible.builtin.command:
+    cmd: "nmcli -g GENERAL.CONNECTION device show {{ freeipa_server_exposed_nic }}"
+  register: freeipa_server_dns_conn_query
+  changed_when: false
+  failed_when: false
+  become: true
+  when: freeipa_server_dns_per_link | bool
+
+- name: DNS | resolve the managed connection name
+  ansible.builtin.set_fact:
+    freeipa_server_dns_conn: >-
+      {{ freeipa_server_dns_connection
+         if freeipa_server_dns_connection | trim | length > 0
+         else (''
+               if freeipa_server_dns_conn_query.stdout | trim in ('', '--')
+               else freeipa_server_dns_conn_query.stdout | trim) }}
+  when: freeipa_server_dns_per_link | bool
+
+- name: DNS | bind private zones exclusively to local bind on the managed connection
+  community.general.nmcli:
+    conn_name: "{{ freeipa_server_dns_conn }}"
+    state: present
+    dns4:
+      - "{{ freeipa_server_exposed_ip }}"
+    # Sanitized: trim entries, drop empties BEFORE `~`-normalization, then dedup. An empty
+    # entry would normalize to a bare `~` = route-only root zone — wildcard-poison: every
+    # query, public namespaces included, would be routed to this host's DNS.
+    dns4_search: >-
+      {{ (['~' + company_domain, '~' + freeipa_server_dns_reverse_zone]
+          + (freeipa_server_dns_extra_domains | default([]) | map('trim')
+             | reject('equalto', '') | list))
+         | map('regex_replace', '^~?', '~')
+         | reject('equalto', '~') | unique | list }}
+    dns4_ignore_auto: true
+    # v6 twin of dns4_ignore_auto: DHCPv6 must not inject unscoped resolvers into the bound
+    # link (-> ipv6.ignore-auto-dns).
+    dns6_ignore_auto: true
+    # Pin the firewalld zone on the profile itself: any re-activation (reapply, NM restart)
+    # re-binds the interface's zone from connection.zone, and with an empty value the interface
+    # silently lands in the default zone — clobbering the permanent binding routing's zone.yml
+    # set via firewall-cmd (observed: idm's exposed NIC landing in FedoraServer and refusing
+    # DNS/LDAP/Kerberos from the kube hosts). Same zone value routing uses for this NIC.
+    zone: "{{ firewalld_zone }}"
+    conn_reload: true
+  register: freeipa_server_dns_binding
+  become: true
+  when:
+    - freeipa_server_dns_per_link | bool
+    - freeipa_server_dns_conn | default('') | trim | length > 0
+
+- name: DNS | apply the updated profile to the running device
+  community.general.nmcli:
+    conn_name: "{{ freeipa_server_dns_conn }}"
+    state: up
+  become: true
+  when:
+    - freeipa_server_dns_binding is defined
+    - freeipa_server_dns_binding.changed | default(false)
