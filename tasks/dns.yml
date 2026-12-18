@@ -135,5 +135,29 @@
     state: up
   become: true
   when:
+    - freeipa_server_dns_per_link | bool
+    - freeipa_server_dns_conn | default('') | trim | length > 0
+    - freeipa_server_dns_binding is defined
+    - freeipa_server_dns_binding.changed | default(false)
+
+# Exception to the native-modules rule: community.general.nmcli 'state: up' only runs
+# 'nmcli con up', which NetworkManager no-ops on an ALREADY-ACTIVE connection — the stored
+# profile is never pushed (observed in CI: live link kept the DHCP resolver although the
+# binding task reported changed). 'device reapply' is the only NM call that pushes an
+# updated profile onto the active device without a disconnect; the '|| con up' fallback
+# covers the not-yet-active case. Gated on the binding actually having changed, and a
+# reapply then always applies, so changed_when: true states what happens rather than
+# masking (steady-state reconverge never reaches this task).
+- name: DNS | push the updated profile onto the active device
+  ansible.builtin.shell:
+    cmd: >-
+      nmcli device reapply {{ freeipa_server_exposed_nic }}
+      || nmcli con up "{{ freeipa_server_dns_conn }}"
+  register: freeipa_server_dns_reapply
+  changed_when: true
+  become: true
+  when:
+    - freeipa_server_dns_per_link | bool
+    - freeipa_server_dns_conn | default('') | trim | length > 0
     - freeipa_server_dns_binding is defined
     - freeipa_server_dns_binding.changed | default(false)
