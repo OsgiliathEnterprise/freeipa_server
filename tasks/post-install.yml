@@ -1,33 +1,8 @@
 ---
 
-- name: Post_Install | create resolved.conf.d directory
-  become: true
-  ansible.builtin.file:
-    state: directory
-    dest: '/etc/systemd/resolved.conf.d'
-    mode: "0755"
-
-# IPA's SAN validation (ipalib/certtools _validate_san_ips) discovers the zone of each IP
-# SAN through the system resolver. A public upstream in the private-domain scope answers
-# NXDOMAIN for the zone SOA before local bind does, so zone discovery falls back to "." and
-# every IP SAN is reported unreachable. The drop-in below therefore scopes local bind to
-# the company domain + its reverse zone only; 8.8.8.8 stays an unscoped default fallback.
-- name: Post_Install | add internal domain dns
-  ansible.builtin.template:
-    src: systemd-resolved.conf.d/head.j2
-    dest: /etc/systemd/resolved.conf.d/head.conf
-    owner: root
-    group: root
-    mode: "0644"
-  become: true
-  vars:
-    idm_ip_to_set: "{{ freeipa_server_exposed_ip }}"
-    domain: "{{ company_domain }}"
-  register: freeipa_server_resolved_dns_template
-
-- name: Post_Install | restart systemd-resolved
-  ansible.builtin.systemd:
-    name: systemd-resolved
-    state: restarted
-  when: freeipa_server_resolved_dns_template.changed
-  become: true
+# Resolver contract: private namespace (company domain + reverse zone) bound exclusively to the
+# host's own bind via per-link NetworkManager configuration; head.conf keeps only the public
+# fallback. Runs after ipa-server-install, which rewrites the link's DNS state.
+# See tasks/dns.yml and openspec change scope-private-dns-to-idm.
+- name: Post_Install | scope private DNS to local bind (drop-in + per-link binding)
+  ansible.builtin.include_tasks: dns.yml
