@@ -40,11 +40,14 @@
     ipaserver_domain: "{{ company_domain }}"
     ipaserver_realm: "{{ company_domain | upper }}"
     allow_zone_overlap: "{{ allow_dns_zone_overlap | bool }}"
-    # ipaserver_forwarders: [ ]
+    # Explicit forwarders (default: the canonical public fallback, see defaults/main.yml)
+    # instead of auto-collected platform DHCP resolvers, which ipaserver_prepare would
+    # root-SOA-validate and hard-fail on. Omitted when auto-collection is opted into.
+    ipaserver_forwarders: "{{ freeipa_server_dns_forwarders if not (freeipa_server_auto_forwarders | bool) else omit }}"
     ipaserver_no_reverse: False
     ipaserver_setup_dns: True
     ipaserver_setup_kra: True
-    ipaserver_auto_forwarders: True
+    ipaserver_auto_forwarders: "{{ freeipa_server_auto_forwarders | bool }}"
     ipaadmin_password: "{{ company_realm_password }}"
     ipadm_password: "{{ company_ad_password }}"
     ipaserver_no_ntp: "{{ True if (freeipa_server_no_ntp | default(true) | bool) or (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"

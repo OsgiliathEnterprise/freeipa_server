@@ -19,6 +19,15 @@ freeipa_server_idm_dns_cidr: "{{ freeipa_server_exposed_ip | ansible.utils.ipsub
 # namespaces are never routed here — they are bound to this host's bind on the NM link (dns.yml).
 freeipa_server_dns_fallback:
   - 8.8.8.8
+# IPA-DNS forwarders for public namespaces, pinned to the canonical public fallback by default:
+# ipaserver_prepare validates EVERY candidate forwarder with a root-SOA query and aborts the
+# install hard on the first non-responding one, so letting the installer auto-collect the
+# platform DHCP resolvers would let a broken platform dnsmasq (observed: Parallels shared /
+# host-only gateways replying NOERROR/empty to '. SOA') kill installation. Set
+# freeipa_server_auto_forwarders: true to go back to platform auto-collection — the installer
+# rejects forwarders and auto-forwarders together, so the explicit list is omitted then.
+freeipa_server_dns_forwarders: "{{ freeipa_server_dns_fallback }}"
+freeipa_server_auto_forwarders: false
 # Manage the per-link binding (ipv4.dns / route-only dns-search / ignore-auto-dns) on the
 # NetworkManager connection. Set false only when the link is managed elsewhere (e.g.
 # systemd-networkd); the fallback-only drop-in still converges.
