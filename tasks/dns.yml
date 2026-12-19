@@ -28,13 +28,6 @@
 # Removing a loaded resolved drop-in only takes effect on a resolved restart (resolved caches
 # [Resolve] at startup), so both removals gate restarts of the respective daemon.
 
-- name: DNS | create resolved.conf.d directory
-  ansible.builtin.file:
-    state: directory
-    dest: '/etc/systemd/resolved.conf.d'
-    mode: "0755"
-  become: true
-
 - name: DNS | remove IPA installer NM own-DNS takeover (blocks per-connection DNS push)
   ansible.builtin.file:
     path: /etc/NetworkManager/conf.d/zzz-ipa.conf
@@ -49,23 +42,14 @@
   register: freeipa_server_resolved_zzzipa
   become: true
 
-- name: DNS | render public-fallback-only resolved drop-in
-  ansible.builtin.template:
-    src: systemd-resolved.conf.d/head.j2
-    dest: /etc/systemd/resolved.conf.d/head.conf
-    owner: root
-    group: root
-    mode: "0644"
-  become: true
-  register: freeipa_server_resolved_dns_template
-
-- name: DNS | restart systemd-resolved when the drop-in changed
+# head.conf itself is seeded by tasks/prereq.yml (before ipa-server-install) — same template,
+# so re-runs are no-ops there; nothing to render here. Removing a loaded resolved drop-in only
+# takes effect on a resolved restart (resolved caches [Resolve] at startup).
+- name: DNS | restart systemd-resolved when the resolved takeover was removed
   ansible.builtin.systemd:
     name: systemd-resolved
     state: restarted
-  when:
-    - freeipa_server_resolved_dns_template.changed | default(false)
-      or freeipa_server_resolved_zzzipa.changed | default(false)
+  when: freeipa_server_resolved_zzzipa.changed | default(false)
   become: true
 
 - name: DNS | restart NetworkManager when the global-dns takeover was removed
@@ -129,17 +113,6 @@
     - freeipa_server_dns_per_link | bool
     - freeipa_server_dns_conn | default('') | trim | length > 0
 
-- name: DNS | apply the updated profile to the running device
-  community.general.nmcli:
-    conn_name: "{{ freeipa_server_dns_conn }}"
-    state: up
-  become: true
-  when:
-    - freeipa_server_dns_per_link | bool
-    - freeipa_server_dns_conn | default('') | trim | length > 0
-    - freeipa_server_dns_binding is defined
-    - freeipa_server_dns_binding.changed | default(false)
-
 # Exception to the native-modules rule: community.general.nmcli 'state: up' only runs
 # 'nmcli con up', which NetworkManager no-ops on an ALREADY-ACTIVE connection — the stored
 # profile is never pushed (observed in CI: live link kept the DHCP resolver although the
@@ -153,7 +126,6 @@
     cmd: >-
       nmcli device reapply {{ freeipa_server_exposed_nic }}
       || nmcli con up "{{ freeipa_server_dns_conn }}"
-  register: freeipa_server_dns_reapply
   changed_when: true
   become: true
   when:
