@@ -27,6 +27,8 @@ freeipa_server_dns_fallback:
 # freeipa_server_auto_forwarders: true to go back to platform auto-collection — the installer
 # rejects forwarders and auto-forwarders together, so the explicit list is omitted then.
 freeipa_server_dns_forwarders: "{{ freeipa_server_dns_fallback }}"
+# Set true to let ipaserver auto-collect the platform DHCP resolvers instead of the pinned
+# list above; the installer rejects both at once, so the explicit list is omitted when true.
 freeipa_server_auto_forwarders: false
 # Manage the per-link binding (ipv4.dns / route-only dns-search / ignore-auto-dns) on the
 # NetworkManager connection. Set false only when the link is managed elsewhere (e.g.
