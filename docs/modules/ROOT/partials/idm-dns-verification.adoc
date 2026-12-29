@@ -1,0 +1,15 @@
+1. Inspect the link-specific and global resolver configuration:
++
+[source,bash]
+----
+resolvectl status
+resolvectl dns
+resolvectl domain
+----
+2. Resolve the IDM host's internal name through `idm`:
++
+[source,bash]
+----
+dig +short "idm.$(hostname -d)"
+dig +short idm.<internal realm zone>   # answered by idm, not the fallback
+----

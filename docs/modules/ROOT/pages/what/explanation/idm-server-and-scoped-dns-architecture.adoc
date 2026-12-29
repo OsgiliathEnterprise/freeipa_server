@@ -1,0 +1,30 @@
+= IDM Building Blocks & Server-Side Scoped DNS Architecture
+:description: How tcharl.freeipa_server installs FreeIPA, pins root-SOA-safe DNS forwarders, enables ACME, removes zzz-ipa.conf takeovers, and binds systemd-resolved per-link.
+:keywords: freeipa_server_dns_forwarders, zzz-ipa.conf systemd-resolved, ipa-acme-manage enable, networkmanager nmcli device reapply, tcharl.freeipa_server
+
+[.lead]
+`tcharl.freeipa_server` orchestrates pre-install OS preparation, firewall openings, `freeipa.ansible_freeipa.ipaserver` deployment, ACME responder activation, and post-install `systemd-resolved` per-link scoping on the `idm` host (`ipaservers`).
+
+image::architecture.svg[tcharl.freeipa_server server lifecycle and DNS scoping architecture]
+
+== Pre-Install Hardening & Bootstrap (`tasks/prereq.yml`, `tasks/freeipa-server.yml`)
+
+1. **IPv6 posture (`tasks/prereq.yml`):** Following FreeIPA deployment recommendations, disables IPv6 on `all` and `default` interfaces (`net.ipv6.conf.all.disable_ipv6=1`) while explicitly keeping IPv6 enabled on loopback (`net.ipv6.conf.lo.disable_ipv6=0`), which 389ds and Dogtag bind internally.
+2. **Pre-seeded public fallback drop-in:** Renders `/etc/systemd/resolved.conf.d/head.conf` with `DNS={{ freeipa_server_dns_fallback }}` (default `8.8.8.8`) *before* `ipa-server-install` starts so the installer's pre-flight root-SOA checks always have a working public resolver in `systemd-resolved`'s global pool.
+3. **Inline FQDN & firewall setup (`tasks/freeipa-server.yml`):**
+   * Invokes xref:hostname::index.adoc[`tcharl.ansible_hostname`] (`hostname_reboot: false`) to pin `freeipa_server_hostname` on `freeipa_server_exposed_nic`.
+   * Invokes xref:routing::index.adoc[`tcharl.ansible_routing`] to bind `freeipa_server_exposed_nic` to `firewalld_zone` (default `internal`) and allow `https`, `freeipa-ldaps`, `dns`, `freeipa-replication`, `kerberos`, and `kpasswd`.
+4. **Core server + KRA + ACME:** Runs `freeipa.ansible_freeipa.ipaserver` with `ipaserver_setup_dns: true`, `ipaserver_setup_kra: true`, and `ipaserver_auto_reverse: true`, then checks `ipa-acme-manage status` and runs `ipa-acme-manage enable` when disabled so Kubernetes `cert-manager` can request certificates immediately.
+
+== Server-Side DNS: Pinned Forwarders & Per-Link Scoping (`tasks/dns.yml`)
+
+Every machine on the platform resolves internal names (`*.<company_domain>` and its `.in-addr.arpa` reverse zone) through `idm`, and public Internet names through the global fallback (`8.8.8.8`). On `idm` itself, `tcharl.freeipa_server` enforces three DNS invariants:
+
+* **Public forwarders are pinned, not auto-collected:** `freeipa_server_dns_forwarders` defaults to `freeipa_server_dns_fallback` (`8.8.8.8`). During `ipaserver_prepare`, the IPA installer validates *every* candidate forwarder with a `. SOA` (root SOA) query and aborts installation hard on the first non-responding resolver. Hypervisor-provided DHCP resolvers (for example Parallels' shared/host-only `dnsmasq` gateway) can reply `NOERROR`/empty to the root query and kill the install.
+* **Opt-in DHCP forwarder auto-collection:** Set `freeipa_server_auto_forwarders: true` only when your upstream DHCP resolvers are trustworthy. Because `ipa-server-install` rejects explicit forwarders and `--auto-forwarders` together, the role automatically omits `ipaserver_forwarders` in that mode.
+* **Removal of `zzz-ipa.conf` installer takeovers (`tasks/dns.yml`):** `ipa-server-install` drops two files that break `systemd-resolved` domain scoping, so `tasks/dns.yml` removes both and restarts the affected daemons:
+  ** `/etc/NetworkManager/conf.d/zzz-ipa.conf` — contains `[global-dns]` sections that prevent NetworkManager from pushing per-connection `dns4` / `dns4_search` bindings to `systemd-resolved`, causing reverse lookups (such as Kubernetes service CIDR SOA/PTR checks during `ipacert` SAN validation) to fall through to `8.8.8.8` and fail.
+  ** `/etc/systemd/resolved.conf.d/zzz-ipa.conf` — injects `DNS=127.0.0.1` + `Domains=~.` into the *global* pool, where `systemd-resolved` queries global servers in parallel and caches winning public `NXDOMAIN` answers for internal names.
+* **Per-link NetworkManager route-only binding:** Configures the exposed NIC's NetworkManager profile with `ipv4.dns` set to `freeipa_server_exposed_ip`, `ipv4.ignore-auto-dns=yes`, `ipv6.ignore-auto-dns=yes`, route-only `dns4_search` (`~<company_domain>`, `~<reverse_zone>`, plus `freeipa_server_dns_extra_domains`), and `connection.zone` pinned to `firewalld_zone` (preventing device re-activation from dropping the NIC back into the default firewall zone and blocking LDAP/Kerberos/DNS). Changes are pushed live without dropping SSH via `nmcli device reapply`.
+
+For the matching client-side `systemd-resolved` binding applied to every enrolled host, see xref:securehost::what/explanation/client-enrollment-ca-and-resolved-architecture.adoc[Client Enrollment, CA Trust & Scoped Resolver Architecture].

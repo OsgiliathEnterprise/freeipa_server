@@ -1,0 +1,57 @@
+= Repair IDM Client Cleanup and Rejoin
+:page-persona: admin
+:description: How to deep-clean old IPA clients after an IDM reinstallation so they can be rejoined to the rebuilt FreeIPA server.
+:keywords: repair freeipa idm client, ipa-client-install uninstall rejoin, certmonger sssd cleanup, tcharl.freeipa_server
+
+[.lead]
+This operator troubleshooting guide shows how to thoroughly scrub and rejoin an existing client host when the IDM server has been rebuilt. For Firefox browser recovery, see xref:how/how-to/repair-idm-browser-user.adoc[Repair Firefox Certificate Errors After an IDM Reinstallation]. For architectural background, see xref:why/explanation/centralized-identity-and-pki.adoc[Centralizing Authentication, Authorization & PKI with FreeIPA].
+
+== Prerequisites
+
+include::partial$repair-idm-prerequisites.adoc[]
+
+== Steps
+
+=== 1. Deep-Clean and Rejoin an Old Client After an IDM Reinstallation
+
+When the `idm` server is reinstalled from scratch, previously enrolled fleet machines still hold old Kerberos keytabs, SSSD caches, `certmonger` tracking requests, and `.ipabkp` backup files that prevent a clean join.
+
+First, try the automated unsubscription playbook documented in xref:securehost::how/how-to/enroll-and-reset-hosts-admin.adoc[Enroll, Tune & Reset FreeIPA Client Hosts] (`osgiliath-unsubscribe-clients.yml`). If residual `certmonger`, SSSD, or `.ipabkp` artifacts still block re-enrollment, run the full cleanup sequence directly on the affected client:
+
+[source,bash]
+----
+sudo ipa-client-install --uninstall
+sudo dnf remove -y 'freeipa-*' 'sss*' krb5-workstation
+sudo rm -rf /etc/krb5*
+sudo rm -rf /var/lib/certmonger
+sudo rm -rf /etc/certmonger
+sudo rm -rf /var/lib/sss
+sudo rm -f /etc/idmapd.conf.ipabkp
+sudo rm -f /etc/krb5.conf.ipabkp
+sudo rm -f /etc/authselect/user-nsswitch.conf.ipabkp
+sudo rm -f /etc/ipa/default.conf.ipabkp
+sudo rm -f /etc/openldap/ldap.conf.ipabkp
+sudo dnf install -y libsss_sudo krb5-workstation freeipa-client krb5-libs
+sudo dnf reinstall -y libsss_sudo krb5-workstation freeipa-client krb5-libs
+sudo reboot
+----
+
+Once the host reboots cleanly, re-enroll it against the new IDM server by running `osgiliath-configure.yml` from `ansible/`:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+== Verification
+
+On the rejoined client, verify SSSD, CA trust, and Kerberos authentication against the rebuilt `idm` server:
+
+[source,bash]
+----
+sudo systemctl status sssd
+kinit admin
+klist
+----
+
+Confirm `sssd` is `active (running)` and `klist` displays a fresh `krbtgt/<REALM>@<REALM>` ticket issued by the new IDM KDC.

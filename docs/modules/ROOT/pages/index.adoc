@@ -1,0 +1,38 @@
+= FreeIPA Identity Server (`tcharl.freeipa_server`)
+:description: Deploys the central Osgiliath FreeIPA Identity Manager (LDAP, Kerberos KDC, Dogtag PKI/KRA with ACME, and authoritative internal DNS with scoped systemd-resolved).
+:keywords: freeipa server ansible, identity manager idm, kerberos kdc pki kra, freeipa acme dns, systemd-resolved route-only dns, tcharl.freeipa_server
+
+[.lead]
+include::partial$pitch.adoc[]
+
+== Why — Value & Lifecycle Position
+
+* **All-in-one zero-trust trust anchor (`Step 2.2`):** Centralizes user-to-machine and machine-to-machine authentication (Kerberos), directory identity & group policy (LDAP), internal X.509 Certificate Authorities + ACME (`cert-manager`, Kubernetes API, Cockpit, Ceph, reverse proxy), and authoritative internal DNS in a single managed server (`idm`).
+* **Runs right after baseline hardening (`2.1` → `2.2`):** Once FQDNs (xref:hostname::index.adoc[Fleet Hostnames]), SSH lockdown (xref:fail2ban::index.adoc[Fail2ban]), and firewall zones (xref:routing::index.adoc[Firewall & Routing]) are converged, `tcharl.freeipa_server` brings up `idm` so xref:users::index.adoc[Directory Users & Groups], xref:securehost::index.adoc[FreeIPA Host Enrollment], and xref:nameserver::index.adoc[Internal DNS & PTR] can enroll the rest of the fleet.
+* Rationale: xref:why/explanation/centralized-identity-and-pki.adoc[Centralizing Authentication, Authorization & PKI with FreeIPA].
+
+== What — Illustrated Architecture
+
+image::architecture.svg[tcharl.freeipa_server pre-install hardening, FreeIPA IDM core, and post-install scoped DNS architecture]
+
+`tcharl.freeipa_server` wraps `freeipa.ansible_freeipa.ipaserver` with hypervisor-safe forwarder pinning (`freeipa_server_dns_forwarders`), automatic ACME activation (`ipa-acme-manage enable`), removal of unscoped `zzz-ipa.conf` installer takeovers, and per-link NetworkManager route-only DNS scoping. See xref:what/explanation/idm-server-and-scoped-dns-architecture.adoc[IDM Building Blocks & Server-Side Scoped DNS].
+
+== How — Quick Usage & Configuration
+
+[source,yaml]
+----
+# ansible/inventories/configure-vms/group_vars/ipaservers/vars.yml
+company_domain: "internal.osgiliath.net"
+company_realm_password: "{{ vault_company_realm_password }}"
+company_ad_password: "{{ vault_company_ad_password }}"
+firewalld_zone: "internal"
+freeipa_server_dns_fallback:
+  - 8.8.8.8
+----
+
+* Deploy & tune IDM: xref:how/how-to/deploy-freeipa-server-admin.adoc[Deploy and configure the FreeIPA server]
+* End-user DNS verification (`resolvectl`, `dig`): xref:how/how-to/verify-idm-server-dns-user.adoc[Verify IDM server DNS]
+* Browser recovery (User): xref:how/how-to/repair-idm-browser-user.adoc[Repair Firefox certificate errors after an IDM reinstallation]
+* Client cleanup and rejoin (Admin): xref:how/how-to/repair-idm-installation-admin.adoc[Repair IDM client cleanup and rejoin]
+* Variables: xref:how/reference/role-variables.adoc[Role variables reference]
+* Full index: xref:toc.adoc[Fragment Table of Contents]

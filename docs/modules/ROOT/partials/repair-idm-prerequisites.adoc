@@ -1,0 +1,2 @@
+* You have `sudo` (root) access on the affected workstation or client machine (via your local bootstrap user `<local-user>` created in Phase 1).
+* The target machine belongs to the platform domain (`ipaservers` or `ipaclients` in `ansible/inventories/configure-vms/hosts`).

@@ -1,0 +1,27 @@
+= Centralizing Authentication, Authorization & PKI with FreeIPA
+:description: Why Osgiliath centralizes user-to-machine and machine-to-machine identity, Kerberos, PKI/KRA, and internal DNS in a FreeIPA Identity Manager (IDM).
+:keywords: freeipa identity manager, centralized authentication authorization, kerberos pki ldap dns, internal realm domain, tcharl.freeipa_server
+
+[.lead]
+Centralizing machine-to-machine and user-to-machine communication is foundational for a zero-trust self-hosted platform. Instead of stitching together disconnected LDAP servers, manual OpenSSL CA scripts, per-host `/etc/passwd` accounts, and split-horizon `dnsmasq` files, Osgiliath standardizes on **FreeIPA** as its all-in-one **Identity Manager (IDM)**.
+
+== What an Identity Manager (IDM) Provides
+
+An IDM server centralizes all human and machine identities permitted to access your internal fleet and intranet services. In Osgiliath, `tcharl.freeipa_server` deploys FreeIPA on the `idm` host (`ipaservers` inventory group), integrating five tightly coupled building blocks behind a unified CLI, API, and web user interface:
+
+* **LDAP directory (389 Directory Server):** Centralizes users, POSIX/privileged groups, host objects, `autofs` maps, and the X.509 certificate store.
+* **Kerberos server (MIT KDC):** Manages single sign-on authentication, Ticket Granting Tickets (TGTs), and service keytabs across machines and platform services (SSH, NFSv4 `sec=krb5p`, PostgreSQL GSSAPI, certificate renewal timers).
+* **PKI and KRA (Dogtag Certificate Authority & Key Recovery Authority):** Acts as the platform's internal root CA, manages lightweight sub-CAs (for Kubernetes API/client certificates, Cockpit, and Ceph), handles certificate revocation, and exposes an integrated **ACME** responder for Kubernetes `cert-manager`.
+* **Authoritative internal DNS (BIND with LDAP backend):** Serves forward and reverse zones for the internal realm (`*.internal.osgiliath.net`) and Kerberos/LDAP `SRV` discovery records.
+* **Web UI & API:** Provides an administrative portal and RPC interface consumed by `freeipa.ansible_freeipa` modules.
+
+== Servers, Replicas, and Private Domain Isolation
+
+FreeIPA is organized around IDM servers (and optional replicas) that govern a single Kerberos realm and DNS domain (`company_domain`, uppercase for the Kerberos realm). Every machine belonging to the platform is then registered as an IPA client against `idm` using xref:securehost::index.adoc[`tcharl.ansible_securehost`], while directory accounts are managed declaratively via xref:users::index.adoc[`tcharl.ansible_users`].
+
+[IMPORTANT]
+====
+**Keep your internal realm domain private:** Your internal FreeIPA domain (such as `internal.osgiliath.net` or `osgiliath.test`) should not be delegated or referenced in public Internet DNS. On the internal network, `tcharl.freeipa_server` and xref:securehost::index.adoc[`tcharl.ansible_securehost`] bind the private domain *route-only* (`~<company_domain>`) to `idm` via NetworkManager and `systemd-resolved`, ensuring internal queries never leak to public resolvers and public `NXDOMAIN` responses can never poison realm lookups.
+====
+
+For Firefox browser recovery after an IDM rebuild, see xref:how/how-to/repair-idm-browser-user.adoc[Repair Firefox Certificate Errors After an IDM Reinstallation]. For administrative client cleanup and rejoin, see xref:how/how-to/repair-idm-installation-admin.adoc[Repair IDM Client Cleanup and Rejoin].

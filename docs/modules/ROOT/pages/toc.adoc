@@ -1,0 +1,21 @@
+= Table of Contents — FreeIPA Identity Server
+:description: Complete Diataxis index for the tcharl.freeipa_server Antora documentation fragment.
+
+[.lead]
+Browse all documentation articles for `tcharl.freeipa_server` organized by **Why**, **What**, and **How**.
+
+== Why — Value & Rationale
+
+* **Explanation:** xref:why/explanation/centralized-identity-and-pki.adoc[Centralizing Authentication, Authorization & PKI with FreeIPA]
+
+== What — Architecture
+
+* **Explanation:** xref:what/explanation/idm-server-and-scoped-dns-architecture.adoc[IDM Building Blocks & Server-Side Scoped DNS Architecture]
+
+== How — Operations & Reference
+
+* **How-To Guide (Admin):** xref:how/how-to/deploy-freeipa-server-admin.adoc[Deploy & Configure the FreeIPA Identity Server]
+* **How-To Guide (User):** xref:how/how-to/verify-idm-server-dns-user.adoc[Verify IDM Server DNS]
+* **How-To Guide (User):** xref:how/how-to/repair-idm-browser-user.adoc[Repair Firefox Certificate Errors After an IDM Reinstallation]
+* **How-To Guide (Admin):** xref:how/how-to/repair-idm-installation-admin.adoc[Repair IDM Client Cleanup and Rejoin]
+* **Reference:** xref:how/reference/role-variables.adoc[Role Variables Reference]

@@ -1,0 +1,61 @@
+= Deploy & Configure the FreeIPA Identity Server
+:page-persona: admin
+:description: How to configure realm credentials, DNS forwarders, and extra private zones and deploy the FreeIPA IDM server with tcharl.freeipa_server.
+:keywords: deploy freeipa server ansible, freeipa_server_dns_forwarders, ipa-acme-manage status, ipactl status, tcharl.freeipa_server
+
+[.lead]
+This operator guide shows how to configure realm parameters and DNS forwarder behavior for the `ipaservers` group and deploy the FreeIPA Identity Manager (`idm`) with `tcharl.freeipa_server`.
+
+== Prerequisites
+
+* The `idm` VM is booted with at least 4–5 GB of RAM, a static DHCP lease, and a canonical FQDN declared in `ansible/inventories/configure-vms/hosts` (applied by xref:hostname::index.adoc[`tcharl.ansible_hostname`]).
+* Realm admin and Directory Manager passwords are stored in an Ansible Vault file under `ansible/inventories/configure-vms/group_vars/ipaservers/`.
+
+== Steps
+
+=== 1. Configure `ipaservers` Variables
+
+In `ansible/inventories/configure-vms/group_vars/ipaservers/vars.yml`, define your internal domain, vaulted passwords, firewall zone, and optional DNS overrides:
+
+[source,yaml]
+----
+company_domain: "internal.osgiliath.net"
+company_realm_password: "{{ vault_company_realm_password }}"
+company_ad_password: "{{ vault_company_ad_password }}"
+firewalld_zone: "internal"
+
+# Recommended default: pin reliable public resolvers for BIND forwarding & resolved fallback
+freeipa_server_dns_fallback:
+  - 8.8.8.8
+freeipa_server_auto_forwarders: false
+
+# Optional: extra private zones served by IPA BIND (e.g. Kubernetes service reverse zone)
+freeipa_server_dns_extra_domains: []
+----
+
+=== 2. Run the FreeIPA Server Play
+
+Execute `osgiliath-configure.yml` from `ansible/`:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+== Verification
+
+SSH into `idm` and verify that all FreeIPA services and the ACME responder are healthy:
+
+[source,bash]
+----
+sudo ipactl status
+sudo ipa-acme-manage status
+----
+
+Confirm that:
+
+* `ipactl status` shows `Directory Service`, `krb5kdc`, `kadmin`, `named`, `httpd`, `ipa-custodia`, `pki-tomcatd`, and `ipa-otpd` all `RUNNING`.
+* `ipa-acme-manage status` reports `ACME is enabled`.
+* Neither `/etc/NetworkManager/conf.d/zzz-ipa.conf` nor `/etc/systemd/resolved.conf.d/zzz-ipa.conf` exists on disk.
+
+For end-user verification of the scoped DNS binding, see xref:how/how-to/verify-idm-server-dns-user.adoc[Verify IDM Server DNS].

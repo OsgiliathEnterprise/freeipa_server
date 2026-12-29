@@ -1,0 +1,22 @@
+= Verify IDM Server DNS
+:page-persona: user
+:description: How to verify scoped systemd-resolved DNS and internal name resolution on the FreeIPA IDM server with resolvectl and dig.
+:keywords: verify idm dns, resolvectl status, resolvectl dns, dig freeipa, scoped dns, tcharl.freeipa_server
+
+[.lead]
+SSH into `idm` and verify that its active NIC link routes private realm lookups to the server while public lookups use the global fallback.
+
+== Prerequisites
+
+* The IDM server has converged through xref:index.adoc[`tcharl.freeipa_server`].
+* You have SSH access to `idm`; the host uses `systemd-resolved`, and `dig` is installed.
+
+== Steps
+
+include::partial$idm-dns-verification.adoc[]
+
+== Verification
+
+Confirm that `resolvectl status` shows the `idm` IP and the route-only realm and reverse zones on the active NIC link, while the global pool contains only the public fallback. The internal `dig` query must be answered by `idm`, not the fallback.
+
+For service-health checks and administrative DNS tuning, see xref:how/how-to/deploy-freeipa-server-admin.adoc[Deploy & Configure the FreeIPA Identity Server].

@@ -1,0 +1,11 @@
+name: freeipa-server
+title: FreeIPA Identity Server
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+asciidoc:
+  attributes:
+    page-story-phase: configure
+    page-story-order: '21'
+    page-story-step: '2.2'
+    page-role-name: tcharl.freeipa_server

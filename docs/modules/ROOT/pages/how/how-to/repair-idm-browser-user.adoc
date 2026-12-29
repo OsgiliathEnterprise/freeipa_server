@@ -1,0 +1,38 @@
+= Repair Firefox Certificate Errors After an IDM Reinstallation
+:page-persona: user
+:description: How to recover from Firefox sec_error_reused_issuer_and_serial CA conflicts after a reinstalled FreeIPA IDM server.
+:keywords: repair freeipa idm, sec_error_reused_issuer_and_serial firefox, browser certificate recovery, tcharl.freeipa_server
+
+[.lead]
+If you rebuilt or reinstalled the `idm` server using the same `company_domain`, Dogtag generates a fresh CA that can reuse certificate serial numbers from the previous installation. Connecting to the FreeIPA Web UI with Firefox can then fail with `sec_error_reused_issuer_and_serial`. For architectural background, see xref:why/explanation/centralized-identity-and-pki.adoc[Centralizing Authentication, Authorization & PKI with FreeIPA].
+
+== Prerequisites
+
+include::partial$repair-idm-prerequisites.adoc[]
+
+== Steps
+
+=== 1. Fix Browser `sec_error_reused_issuer_and_serial` Errors
+
+To clear the stale issuer and serial cache:
+
+1. Start Firefox's profile manager and delete the affected profile (or create a clean admin profile):
++
+[source,bash]
+----
+firefox -ProfileManager
+----
+2. Alternatively, clean up your browser cache and delete the old IDM server/CA certificates under **Preferences → Privacy & Security → Certificates → View Certificates → Servers / Authorities**.
+3. On RHEL/Fedora workstations where the previous FreeIPA CA was installed into the system trust bundle, reinstall `ca-certificates` and refresh the trust store:
++
+[source,bash]
+----
+sudo dnf reinstall -y ca-certificates
+sudo update-ca-trust
+----
+
+== Verification
+
+Open the FreeIPA Web UI in Firefox and confirm that it loads without `sec_error_reused_issuer_and_serial`.
+
+For administrative cleanup and rejoin of an old client, see xref:how/how-to/repair-idm-installation-admin.adoc[Repair IDM Client Cleanup and Rejoin].

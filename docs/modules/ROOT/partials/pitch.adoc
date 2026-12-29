@@ -1,0 +1,1 @@
+**Bootstraps the central FreeIPA Identity Manager (`tcharl.freeipa_server`)** on the `ipaservers` (`idm`) group — delivering unified 389ds LDAP, MIT Kerberos KDC, Dogtag PKI/KRA with ACME enabled, and authoritative BIND internal DNS scoped strictly via per-link `systemd-resolved` routing.

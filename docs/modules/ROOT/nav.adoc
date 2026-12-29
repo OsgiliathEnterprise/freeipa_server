@@ -1,0 +1,12 @@
+* xref:index.adoc[Overview (Why · What · How)]
+* xref:toc.adoc[Table of Contents]
+* Why
+** xref:why/explanation/centralized-identity-and-pki.adoc[Centralizing AuthN, AuthZ & PKI with FreeIPA]
+* What
+** xref:what/explanation/idm-server-and-scoped-dns-architecture.adoc[IDM Building Blocks & Server-Side Scoped DNS]
+* How
+** xref:how/how-to/deploy-freeipa-server-admin.adoc[Deploy & Configure the FreeIPA Server (Admin)]
+** xref:how/how-to/verify-idm-server-dns-user.adoc[Verify IDM Server DNS (User)]
+** xref:how/how-to/repair-idm-browser-user.adoc[Repair Firefox Certificate Errors (User)]
+** xref:how/how-to/repair-idm-installation-admin.adoc[Repair IDM Client Cleanup and Rejoin (Admin)]
+** xref:how/reference/role-variables.adoc[Role Variables Reference]
