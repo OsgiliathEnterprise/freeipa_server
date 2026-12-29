@@ -159,8 +159,9 @@ def test_https_opened_in_firewall(host):
 
 
 def test_client_reach_idm(host):
-    command = """resolvectl status | \
-    grep -c 'osgiliath.test'"""
+    inv_host = host.ansible.get_variables()["inventory_hostname"]
+    domain = inv_host.split(".", 1)[1]
+    command = f"resolvectl status | grep -c '{domain}'"
     with host.sudo():
         cmd = host.run(command)
     assert '1' in cmd.stdout
@@ -215,8 +216,10 @@ def test_link_binds_private_zones_to_bind(host):
                 if '.' in a]
     assert vals[0].replace(';', ' ').replace(',', ' ').split() == host_ips, \
         (vals, host_ips)
+    inv_host = host.ansible.get_variables()["inventory_hostname"]
+    domain = inv_host.split(".", 1)[1]
     search = vals[1].replace(';', ' ').replace(',', ' ').split()
-    assert '~osgiliath.test' in search, vals
+    assert f'~{domain}' in search, vals
     reverse = [d for d in search
                if d.startswith('~') and d.endswith('.in-addr.arpa')]
     assert reverse, vals
